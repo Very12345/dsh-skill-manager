@@ -42,7 +42,7 @@ export class SkillManager {
    const user=users.find(item=>item.relative===record.directory);let modified=false,error=user?.error||'';
    try{const files=canonical(await this.disk(record.directory)||new Map());modified=JSON.stringify(manifest(files))!==JSON.stringify(record.baseline);}catch(cause){error=cause.message;}
    const active=native.find(item=>item.name===(user?.name||record.name));
-   entries.push({...record,description:user?.description||record.description,actualName:user?.name||record.name,enabled:user?.enabled??false,missing:!user,modified,error,hostVisible:!!active&&path.resolve(active.path||'')===path.resolve(user?.path||''),invocation:user?{model:user.modelInvocable,user:user.userInvocable}:null});
+   entries.push({...record,description:user?.description||record.description,actualName:user?.name||record.name,enabled:user?.enabled??false,missing:!user,modified,error,diagnostics:user?.diagnostics||[],hostVisible:!!active&&path.resolve(active.path||'')===path.resolve(user?.path||''),invocation:user?{model:user.modelInvocable,user:user.userInvocable}:null});
   }
   return {entries,unmanaged:users.filter(user=>!this.state.entries.some(entry=>entry.directory===user.relative)),native:native.filter(item=>!users.some(user=>user.path===item.path)),hostError,skillRoot:this.root,operations:this.state.operations.slice(-50).reverse().map(({id,kind,label,at,undone})=>({id,kind,label,at,undone}))};
  }

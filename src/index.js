@@ -1,4 +1,6 @@
 import {SkillManager} from './manager.js';
+import {LIMITS,mib} from './limits.js';
+import {registerDollarSkills} from './invocation.js';
 export const name='very12345-skill-manager';export const inject=['webServer','skills'];export const ROUTE='/plugins/very12345-skill-manager';
 export {SkillManager};
 export function trusted(req){
@@ -24,7 +26,7 @@ export function createHandler(manager,ready=Promise.resolve(),hosts=()=>[]){
     return send(res,200,{ok:true,value:await manager.catalog()});
    }
    if(req.method!=='POST'||url.pathname!==ROUTE)return send(res,405,{ok:false,error:'方法不支持'});
-   let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>36*1024*1024)throw new Error('请求体积过大');chunks.push(chunk);}const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));let value;
+   let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>LIMITS.request)throw new Error('上传请求超过 '+mib(LIMITS.request)+' 限制');chunks.push(chunk);}const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));let value;
    const controller=new AbortController();req.once('aborted',()=>controller.abort());res.once('close',()=>{if(!res.writableEnded)controller.abort();});
    switch(data.action){
     case 'store':value=await manager.discovery.store(data,controller.signal);break;
@@ -45,6 +47,7 @@ export function createHandler(manager,ready=Promise.resolve(),hosts=()=>[]){
  };
 }
 export function apply(ctx){
+ registerDollarSkills(ctx);
  const registry={async list(){
   let presets;try{presets=ctx.get('agentPresets');}catch{}
   const lease=presets?.acquireScope?await presets.acquireScope('standard'):undefined;

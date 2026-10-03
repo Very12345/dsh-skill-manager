@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {parseDocument} from 'yaml';
-export const LIMITS={files:3000,total:64*1024*1024,file:24*1024*1024,skill:1024*1024,archive:24*1024*1024};
+import {LIMITS,mib} from './limits.js';export {LIMITS};
 const ignored=new Set(['.git','node_modules','.tmp','__pycache__']);
 export const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const validName=name=>typeof name==='string'&&name.length<=64&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)&&!['con','prn','aux','nul'].includes(name);
@@ -14,17 +14,21 @@ export function safeRelative(value){
  return name;
 }
 export async function plainRoot(root){await fs.mkdir(root,{recursive:true});if((await fs.lstat(root)).isSymbolicLink())throw new Error('管理目录不能是符号链接');return await fs.realpath(root);}
-export async function readTree(root,{exclude=ignored}={}){
+export async function readTree(root,{exclude=ignored,signal}={}){
  const files=new Map();let total=0;
  const visit=async(directory,prefix='',depth=0)=>{
+  signal?.throwIfAborted();
   if(depth>16)throw new Error('技能目录层级过深');
   for(const entry of await fs.readdir(directory,{withFileTypes:true})){
+   signal?.throwIfAborted();
    if(exclude.has(entry.name))continue;
    const name=safeRelative(prefix+entry.name),full=inside(root,path.join(directory,entry.name)),info=await fs.lstat(full);
    if(info.isSymbolicLink())throw new Error('来源或技能目录包含符号链接，请先转换为普通文件');
    if(info.isDirectory())await visit(full,name+'/',depth+1);
    else if(info.isFile()){
-    if(info.size>LIMITS.file||(total+=info.size)>LIMITS.total||files.size>=LIMITS.files)throw new Error('技能文件过多或体积超过限制');
+    if(info.size>LIMITS.file)throw new Error('技能单文件超过 '+mib(LIMITS.file)+' 限制：'+name+'（'+mib(info.size)+'）');
+    if((total+=info.size)>LIMITS.total)throw new Error('技能总量超过 '+mib(LIMITS.total)+' 限制，读取到：'+name);
+    if(files.size>=LIMITS.files)throw new Error('技能文件数量超过 '+LIMITS.files+' 个限制，读取到：'+name);
     files.set(name,await fs.readFile(full));
    }
   }

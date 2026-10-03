@@ -1,6 +1,6 @@
 # DSH 技能管理
 
-独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.3.0**。提供技能商店、本机 Agent 技能库导入、多来源安装，以及保留本地修改的更新与回退。
+独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.4.0**。提供技能商店、本机 Agent 技能库导入、多来源安装，以及保留本地修改的更新与回退。
 
 在 **设置 → 技能管理** 使用。界面与同一插件集合保持紧凑字号、主题和独立 SVG 图标。
 
@@ -39,6 +39,16 @@ Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。�
 
 目录依据 [TraeWork](https://docs.trae.cn/work_skills)、[TraeCode CLI](https://docs.trae.cn/cli_skills)、[CodeBuddy](https://www.codebuddy.ai/docs/cli/skills)、[Qoder CLI](https://docs.qoder.com/cli/Skills)、[Kimi Code](https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/customization/skills.md) 的文档，以及本机已有目录结构核对。仅对本插件确认导入的 DSH 副本提供启停、更新和回退。
 
+## 调用已安装技能
+
+- DSH 0.2 已原生支持输入 / 后从菜单选技能，或在用户消息中直接写 /技能名。本插件补充 $技能名 的手动输入入口：在调用模型前从当前 Agent 的技能目录加载完整正文，以原生 skill-invocation 上下文注入，不依赖模型主动调用 skill 工具。
+- 例如输入 /ppt-master 请将这个 PDF 制作为 12 页可编辑 PPTX，或 $ppt-master 请将这个 PDF 制作为 12 页可编辑 PPTX。指令前后使用空白分隔；技能详情页提供两种指令的复制按钮。命令与 /技能名 重名时仍沿用 DSH 命令优先级，可用 $技能名 明确指定技能。
+- 重复 $技能名 或混用 /技能名 与 $技能名 时，本轮正文只加载一次。只识别直接用户消息中的明确名称，外部结果、附件内容、路径和普通变量不会伪造入口；未知名称和禁止用户调用的技能保留为普通文本。
+- 停用或格式不合规的技能不能调用，详情页说明原因。规范要求 SKILL.md 包含 YAML name 和 description。已有包装技能 ppt-master-wrap 与原版 ppt-master 是不同条目，不会把显示在文件列表中的非规范 Markdown 误称为宿主已注册技能。
+- 模型、工具权限和审批仍沿用该会话设置；显式加载说明不会执行安装脚本或自动批准工具。前端沿用原生 / 菜单，$ 入口目前手动输入或通过详情页复制。
+
+原生行为依据 [DSH 官方技能调用说明](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/skill/tool-skill) 核对。插件使用宿主公开 SDK 的 canonical skill 内容与消息格式，通过事件扩展接入，不改动官方应用文件。
+
 ## 更新与回退
 
 - **检查更新**预览单个技能；同一来源安装了多个技能时，**同源更新**只读取一次来源，逐项选择需要更新的技能。
@@ -52,19 +62,20 @@ Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。�
 
 ## 范围与验证
 
-目前管理 DSH 用户技能目录；项目 / Agent 分配不在此版本中。系统和其他提供方技能仅查看。ZIP 支持普通 UTF-8 文件名的 stored/deflate 格式；不支持加密、分卷、ZIP64 和符号链接。上传上限 24 MiB，展开总量 64 MiB、单文件 24 MiB、最多 3000 个文件。超限会在写入前报告。
+目前管理 DSH 用户技能目录；项目 / Agent 分配不在此版本中。系统和其他提供方技能仅查看。ZIP 支持普通 UTF-8 文件名的 stored/deflate 格式；不支持加密、分卷、ZIP64 和符号链接。本地 / GitHub 读取和 ZIP 展开总量上限 256 MiB，单文件 64 MiB、最多 25,000 个文件。ZIP / 浏览器上传上限 64 MiB，请求体上限 96 MiB（含 Base64 和元数据）；更大的本机文件夹通过完整目录路径读取。超限会说明是单文件、文件数还是总量，以及对应路径。浏览器文件夹分批读取，保持界面响应；路径读取支持取消。
 
 ```powershell
 npm ci --ignore-scripts
 npm run verify
 node scripts/smoke-github.mjs
 node scripts/smoke-discovery.mjs
+node scripts/smoke-large-skill.mjs
 npm pack --pack-destination .tmp --ignore-scripts
 node scripts/smoke-host.mjs --ui
 npm pack --dry-run --ignore-scripts
 ```
 
-当前 30 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。新增目录缓存、分页、社区技能定位、本机 Agent 扫描、源文件保护和复制测试。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
+当前 37 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。新增目录缓存、分页、社区技能定位、本机 Agent 扫描、源文件保护和复制测试。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
 
 官方桌面版携带的 DSH 0.2.0-rc.2 已在独立 web profile 验证插件安装、激活、HTTP 预览/安装和技能发现，并在完整官方设置页检查技能列表的宽度和统一行高。宿主发现状态使用标准模式的官方 preset 目录查询，不把全局注册表的空结果误判为安装失败。`smoke-host.mjs` 默认使用本机官方桌面安装路径，其他机器需调整其路径；不会启动真实任务或使用日常 profile。
 
