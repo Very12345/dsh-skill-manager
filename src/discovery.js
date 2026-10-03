@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {hash,inside,safeRelative,skillInfo,LIMITS,plainRoot} from './files.js';
 import {githubSource} from './sources.js';
+import {agentLibraries} from './agent-libraries.js';
 
 export const STORES=[
  {id:'openai',label:'OpenAI / Codex',repo:'openai/skills',prefix:'skills/.curated/'},
@@ -55,14 +56,19 @@ export class SkillDiscovery {
  async info(repo,sha,file,signal){
   return await this.cached('info:'+repo+':'+sha+':'+file,async()=>{const raw=await this.request('https://raw.githubusercontent.com/'+repo+'/'+sha+'/'+file.split('/').map(encodeURIComponent).join('/'),signal,false);const value=skillInfo(Buffer.from(raw),path.posix.basename(path.posix.dirname(file)));return {name:value.name,description:value.description,diagnostics:value.diagnostics};},{signal});
  }
+ async community(query,{refresh=false,signal}={}){
+  const warnings=[],items=[];
+   const result=await this.cached('search:'+query,()=>this.request('https://skills.sh/api/search?'+new URLSearchParams({q:query,limit:'50'}),signal),{refresh,signal});const updatedAt=result.at;if(result.stale)warnings.push('网络暂不可用，显示上次搜索缓存：'+result.error);
+   if(!Array.isArray(result.value.skills))throw new Error('社区搜索响应无效');
+   for(const item of result.value.skills){try{const repo=githubSource(item.source).repo,slug=text(item.skillId||item.id?.split('/').pop());if(!slug||slug.includes('/'))continue;items.push({id:repo+'/'+slug,name:text(item.name)||slug,description:'社区技能 · 安装前可查看完整内容',repo,label:'skills.sh',installs:Number(item.installs)||0,selection:{kind:'community',repo,slug},url:'https://skills.sh/'+repo+'/'+encodeURIComponent(slug)});}catch{warnings.push('已跳过一个非 GitHub 来源，可到 skills.sh 查看。');}}
+  return {items,warnings,updatedAt};
+ }
  async store({provider='all',query='',page=0,refresh=false}={},signal){
   query=text(query).trim().slice(0,160);page=Number(page);if(!Number.isInteger(page)||page<0||page>10000)throw new Error('页码无效');
   const warnings=[];let items=[],updatedAt=Date.now();
   if(provider==='community'){
    if(query.length<2)return {providers:STORES,items:[],total:0,page:0,hasMore:false,warnings:[],hint:'输入至少两个字符，搜索 skills.sh 社区技能。'};
-   const result=await this.cached('search:'+query,()=>this.request('https://skills.sh/api/search?'+new URLSearchParams({q:query,limit:'50'}),signal),{refresh,signal});updatedAt=result.at;if(result.stale)warnings.push('网络暂不可用，显示上次搜索缓存：'+result.error);
-   if(!Array.isArray(result.value.skills))throw new Error('社区搜索响应无效');
-   for(const item of result.value.skills){try{const repo=githubSource(item.source).repo,slug=text(item.skillId||item.id?.split('/').pop());if(!slug||slug.includes('/'))continue;items.push({id:repo+'/'+slug,name:text(item.name)||slug,description:'社区技能 · 安装前可查看完整内容',repo,label:'skills.sh',installs:Number(item.installs)||0,selection:{kind:'community',repo,slug},url:'https://skills.sh/'+repo+'/'+encodeURIComponent(slug)});}catch{warnings.push('已跳过一个非 GitHub 来源，可到 skills.sh 查看。');}}
+   const community=await this.community(query,{refresh,signal});items=community.items;warnings.push(...community.warnings);updatedAt=community.updatedAt;
   }else{
    const providers=provider==='all'?STORES:STORES.filter(item=>item.id===provider);if(!providers.length)throw new Error('技能商店来源无效');
    const results=await Promise.allSettled(providers.map(async source=>({source,result:await this.tree(source.repo,{refresh,signal})})));
@@ -70,10 +76,12 @@ export class SkillDiscovery {
     for(const file of result.value.paths.filter(file=>file.startsWith(source.prefix))){const dir=path.posix.dirname(file),name=path.posix.basename(dir);items.push({id:source.repo+':'+file,name,description:'',repo:source.repo,label:source.label,path:dir,sha:result.value.sha,selection:{kind:'catalog',provider:source.id,path:file},url:'https://github.com/'+source.repo+'/tree/'+encodeURIComponent(result.value.branch)+'/'+dir});}
    }
    const q=query.toLowerCase();items=items.filter(item=>(item.name+' '+item.repo+' '+item.label+' '+item.path).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
+   if(provider==='all'&&query.length>=2){try{const community=await this.community(query,{refresh,signal});warnings.push(...community.warnings);updatedAt=Math.min(updatedAt,community.updatedAt);const seen=new Set();items=[...community.items,...items].filter(item=>{const key=item.repo+'|'+item.name;if(seen.has(key))return false;seen.add(key);return true;});}catch(error){if(signal?.aborted)throw error;warnings.push('skills.sh 社区搜索暂不可用：'+error.message);}}
+
   }
   const total=items.length,visible=items.slice(page*PAGE,(page+1)*PAGE);
   // Only read manifests for the displayed page, never download executable resources to browse.
-  if(provider!=='community')for(let start=0;start<visible.length;start+=6)await Promise.all(visible.slice(start,start+6).map(async item=>{try{const info=await this.info(item.repo,item.sha,item.selection.path,signal);Object.assign(item,info.value);}catch(error){if(signal?.aborted)throw error;item.description='描述暂不可读；仍可读取安装预览。';}}));
+  if(provider!=='community')for(let start=0;start<visible.length;start+=6)await Promise.all(visible.slice(start,start+6).map(async item=>{if(item.selection.kind!=='catalog')return;try{const info=await this.info(item.repo,item.sha,item.selection.path,signal);Object.assign(item,info.value);}catch(error){if(signal?.aborted)throw error;item.description='描述暂不可读；仍可读取安装预览。';}}));
   return {providers:STORES,items:visible,total,page,hasMore:(page+1)*PAGE<total,warnings:[...new Set(warnings)],updatedAt};
  }
  async remoteSource(selection,signal){
@@ -83,10 +91,9 @@ export class SkillDiscovery {
   if(matches.length!==1)throw new Error('社区技能目录不唯一或已移除，请使用准确的 GitHub 子目录链接');return {kind:'github',url:repo,subdir:path.posix.dirname(matches[0])==='.'?'':path.posix.dirname(matches[0])};
  }
  roots(project=''){
-  const home=this.userHome,config=this.env.XDG_CONFIG_HOME||path.join(home,'.config');
-  const definitions=[['codex','Codex',path.join(this.env.CODEX_HOME||path.join(home,'.codex'),'skills'),'.codex/skills'],['claude','Claude Code',path.join(this.env.CLAUDE_CONFIG_DIR||path.join(home,'.claude'),'skills'),'.claude/skills'],['cursor','Cursor',path.join(home,'.cursor/skills'),'.cursor/skills'],['copilot','GitHub Copilot',path.join(home,'.copilot/skills'),'.github/skills'],['gemini','Gemini CLI',path.join(home,'.gemini/skills'),'.gemini/skills'],['opencode','OpenCode',path.join(config,'opencode/skills'),'.opencode/skills'],['windsurf','Windsurf',path.join(home,'.codeium/windsurf/skills'),'.windsurf/skills'],['qwen','Qwen Code',path.join(home,'.qwen/skills'),'.qwen/skills'],['agents','共享 Agent Skills',path.join(home,'.agents/skills'),'.agents/skills'],['cline','Cline（旧目录）',path.join(home,'.cline/skills'),'.cline/skills'],['continue','Continue',path.join(home,'.continue/skills'),'.continue/skills'],['trae','Trae',path.join(home,'.trae/skills'),'.trae/skills']];
-  const roots=definitions.map(([id,label,root])=>({id,label,root:path.resolve(root),scope:'用户'}));
-  if(project){if(typeof project!=='string'||!path.isAbsolute(project))throw new Error('项目目录须为完整路径');for(const [id,label,,relative]of definitions)roots.push({id:id+'-project',label,root:path.join(project,relative),scope:'项目'});}
+  const definitions=agentLibraries(this.userHome,this.env),roots=definitions.map(item=>({...item,root:path.resolve(item.root),scope:'用户'}));
+  if(project){if(typeof project!=='string'||!path.isAbsolute(project))throw new Error('项目目录须为完整路径');const projectRoots=new Set();for(const item of definitions){if(!item.projectRelative||projectRoots.has(item.projectRelative))continue;projectRoots.add(item.projectRelative);roots.push({...item,label:item.projectRelative==='.trae/skills'?'Trae / Trae CN':item.label,id:item.id+'-project',root:path.join(project,item.projectRelative),markers:[],scope:'项目'});}}
+
   return roots;
  }
  async scan(root,signal){
@@ -94,19 +101,20 @@ export class SkillDiscovery {
   const visit=async(directory,relative='',depth=0)=>{
    signal?.throwIfAborted();if(++visited>5000||depth>12)throw new Error('技能库目录过多或层级过深');
    const entries=await fs.readdir(directory,{withFileTypes:true}),instruction=entries.find(item=>item.name==='SKILL.md'&&item.isFile());
-   if(instruction){const file=path.join(directory,'SKILL.md'),stat=await fs.lstat(file);if(stat.isSymbolicLink()||stat.size>LIMITS.skill){warnings.push('已跳过链接或过大的指令文件：'+relative);return;}try{const info=skillInfo(await fs.readFile(file),path.basename(directory));items.push({id:root.id+':'+relative,name:info.name,description:info.description,path:directory,label:root.label,scope:root.scope,diagnostics:info.diagnostics,selection:{kind:'agent',root:root.id,relative}});}catch(error){warnings.push(relative+'：'+error.message);}return;}
+   if(instruction){const file=path.join(directory,'SKILL.md'),stat=await fs.lstat(file);if(stat.isSymbolicLink()||stat.size>LIMITS.skill){warnings.push('已跳过链接或过大的指令文件：'+relative);return;}try{const info=skillInfo(await fs.readFile(file),path.basename(directory));items.push({id:root.id+':'+relative,name:info.name,description:info.description,path:directory,label:root.label,scope:root.scope,readOnly:!!root.readOnly,category:root.category,diagnostics:info.diagnostics,selection:{kind:'agent',root:root.id,relative}});}catch(error){warnings.push(relative+'：'+error.message);}return;}
    for(const entry of entries){if(entry.isSymbolicLink()){warnings.push('已跳过符号链接：'+path.join(relative,entry.name));continue;}if(entry.isDirectory()&&!ignored.has(entry.name))await visit(path.join(directory,entry.name),relative?relative+'/'+entry.name:entry.name,depth+1);}
   };
   const info=await fs.lstat(root.root).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(!info)return {items,warnings,available:false};if(info.isSymbolicLink()||!info.isDirectory())throw new Error('技能库目录不能是链接或普通文件');await visit(root.root);return {items,warnings,available:true};
  }
  async libraries({project=''}={},signal){
-  const libraries=[];for(const root of this.roots(project)){try{const result=await this.scan(root,signal);libraries.push({...root,...result});}catch(error){if(signal?.aborted)throw error;libraries.push({...root,items:[],warnings:[error.message],available:false});}}
+  const libraries=[];for(const root of this.roots(project)){try{const result=await this.scan(root,signal);const detected=result.available||(await Promise.all(root.markers.map(marker=>fs.stat(marker).then(info=>info.isDirectory(),()=>false)))).some(Boolean);libraries.push({...root,...result,detected,projectRoot:root.projectRelative&&project?path.join(project,root.projectRelative):root.projectRelative||null});}catch(error){if(signal?.aborted)throw error;libraries.push({...root,items:[],warnings:[error.message],available:false});}}
   return {libraries};
  }
- async agentSource(selection,project='',signal){
-  const root=this.roots(project).find(item=>item.id===selection?.root);if(!root)throw new Error('Agent 技能库无效');const relative=selection.relative?safeRelative(selection.relative):'';
+ async agentSource(selection,project='',signal,{view=false}={}){
+  const root=this.roots(project).find(item=>item.id===selection?.root);if(!root)throw new Error('Agent 技能库无效');if(root.readOnly&&!view)throw new Error('原 Agent 的插件 / 内置技能仅供查看，不能自动导入');const relative=selection.relative?safeRelative(selection.relative):'';
   const target=inside(root.root,path.join(root.root,relative));for(const directory of [root.root,...relative.split('/').filter(Boolean).map((_,i)=>path.join(root.root,...relative.split('/').slice(0,i+1)))])if((await fs.lstat(directory)).isSymbolicLink())throw new Error('技能来源包含符号链接，请先转换为普通目录');
   signal?.throwIfAborted();const instruction=await fs.lstat(path.join(target,'SKILL.md'));if(!instruction.isFile()||instruction.isSymbolicLink())throw new Error('未找到普通 SKILL.md');return {kind:'local',path:target,label:root.label};
  }
+ async agentDetail(selection,project='',signal){const source=await this.agentSource(selection,project,signal,{view:true});const file=path.join(source.path,'SKILL.md'),info=await fs.lstat(file);if(info.size>LIMITS.skill)throw new Error('指令文件过大');return {name:path.basename(source.path),path:file,text:await fs.readFile(file,'utf8'),readOnly:!!this.roots(project).find(item=>item.id===selection.root)?.readOnly};}
  dispose(){this.cancel.abort();this.memory.clear();}
 }

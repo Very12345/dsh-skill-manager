@@ -29,6 +29,7 @@ export function createHandler(manager,ready=Promise.resolve(),hosts=()=>[]){
    switch(data.action){
     case 'store':value=await manager.discovery.store(data,controller.signal);break;
     case 'libraries':value=await manager.discovery.libraries(data,controller.signal);break;
+    case 'agent-detail':value=await manager.discovery.agentDetail(data.selection,data.project,controller.signal);break;
     case 'preview-discovered':{const source=data.selection?.kind==='agent'?await manager.discovery.agentSource(data.selection,data.project,controller.signal):await manager.discovery.remoteSource(data.selection,controller.signal);value=await manager.prepare(source,controller.signal);break;}
     case 'preview':value=await manager.prepare(data.source,controller.signal);break;
     case 'preview-update':value=await manager.prepareUpdate(data.id,data.scope==='source',controller.signal);break;

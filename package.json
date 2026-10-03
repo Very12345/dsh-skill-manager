@@ -1,6 +1,6 @@
 {
   "name": "@very12345/dsh-skill-manager",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Multi-source skill installation, updates and rollback for DeepSeek Harness",
   "license": "MIT",

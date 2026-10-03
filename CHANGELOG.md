@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.3.0 — 2026-10-04
+
+- 默认搜索合并预设仓库与 skills.sh 社区，明确搜索范围，独立项目如原版 ppt-master 可直接搜索。
+- 补齐 Trae CN / TraeWork / CLI、CodeBuddy CN / WorkBuddy、Qoder CN / CLI、Kimi 与 Reasonix 等本机技能目录及引导；配置存在但技能目录为空也显示说明。
+- 用户技能与原 Agent 的插件 / 内置缓存分开显示，后者仅查看说明；本机列表增加分页。
+- 固定列表宽度和统一行高，描述、路径单行省略，点击查看全文。
+- 30 项测试、真实用户目录只读核对、真实原版 ppt-master 搜索定位、浏览器排版与导入流程验证。
+
 ## 0.2.0 — 2026-10-04
 
 - 技能商店：浏览 OpenAI、Anthropic、GitHub Copilot 和 Vercel 公开目录，skills.sh 社区搜索与单技能安装预览。

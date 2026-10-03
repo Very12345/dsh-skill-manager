@@ -1,6 +1,6 @@
 # DSH 技能管理
 
-独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.2.0**。提供技能商店、本机 Agent 技能库导入、多来源安装，以及保留本地修改的更新与回退。
+独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.3.0**。提供技能商店、本机 Agent 技能库导入、多来源安装，以及保留本地修改的更新与回退。
 
 在 **设置 → 技能管理** 使用。界面与同一插件集合保持紧凑字号、主题和独立 SVG 图标。
 
@@ -24,12 +24,20 @@ Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。�
 
 ## 技能商店与其他 Agent 技能库
 
-- **技能商店**直接浏览 [OpenAI / Codex](https://github.com/openai/skills/tree/main/skills/.curated)、[Anthropic / Claude](https://github.com/anthropics/skills)、[GitHub Copilot](https://github.com/github/awesome-copilot/tree/main/skills) 和 [Vercel](https://github.com/vercel-labs/agent-skills) 的公开技能目录，按名称、目录和来源筛选，每页 24 项。显示真实元数据、来源链接及完整安装预览。
+- **技能商店**直接浏览 [OpenAI / Codex](https://github.com/openai/skills/tree/main/skills/.curated)、[Anthropic / Claude](https://github.com/anthropics/skills)、[GitHub Copilot](https://github.com/github/awesome-copilot/tree/main/skills) 和 [Vercel](https://github.com/vercel-labs/agent-skills) 的公开技能目录，按名称、目录和来源筛选，每页 24 项。默认“预设 + 社区搜索”在关键词达到两个字符时同时搜索 skills.sh，不把四个预设仓库误称为整个技能生态。显示真实元数据、来源链接及完整安装预览。
 - **skills.sh 社区**使用其开源 CLI 同样的公开搜索接口，输入至少两个字符，按接口返回显示最多 50 项，可搜索更广泛的社区技能。非 GitHub 来源会提示并跳过。安装会核实单个技能目录；无法唯一定位时提示使用准确子目录链接，不自动安装整个仓库。
 - 目录与描述在插件自己的 `catalog-cache` 下缓存 6 小时；**重新读取**检查最新目录，网络失败时明确显示缓存及来源错误；GitHub 接口限流时通过 Git 读取目录索引，无需额外令牌。浏览只读取目录和当前页的 SKILL.md；只有安装预览才拉取完整资源。
 - **本机技能库**读取 Codex、Claude Code、Cursor、Copilot、Gemini CLI、OpenCode、Windsurf、Qwen Code、共享 `.agents/skills`、Cline 旧目录、Continue、Trae 的用户技能路径，支持 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`XDG_CONFIG_HOME`。指定项目完整路径后也读取相应项目技能目录。不存在的目录在下拉框中标明，不创建目录。
-- 本机导入复制完整技能目录，源 Agent 的文件和启用状态不改变；导入 DSH 后按 DSH 的调用和审批规则使用。来源中的链接会跳过或拒绝，读取问题明确显示；项目依赖和 Agent 专属工具仍需确认。Agent 插件缓存和其私有运行时不纳入自动扫描。
-- 列表使用固定右侧列；描述最多显示三行，路径可折行，标签保持单行。窄屏操作列移到下一行，避免文字挤压或横向溢出。
+- 本机导入复制完整技能目录，源 Agent 的文件和启用状态不改变；导入 DSH 后按 DSH 的调用和审批规则使用。来源中的链接会跳过或拒绝，读取问题明确显示；项目依赖和 Agent 专属工具仍需确认。Trae CN 的内置说明、Codex / Claude 的插件技能，以及 CodeBuddy / WorkBuddy 的技能市场和插件缓存可在“插件 / 内置”范围中只读浏览；缓存不代表当前已启用，具体状态在原应用中核对。这里只读取 SKILL.md 说明，不复制专属工具、二进制或私有运行时。
+- 列表内容最大宽度 920px，已有技能每行 96px、商店与本机列表每行 112px；描述和路径使用单行省略，点名称查看全文。窄屏使用一致的较高行高，把操作列移到下一行；标签保持单行。
+
+### 本机 Agent 引导
+
+读取技能目录之外，也检测对应 Agent 配置目录。即使用户技能目录尚不存在，也展示用户 / 项目技能路径、兼容目录和文档入口；检测到配置不等同于确认该应用正在运行。不会为其他 Agent 自动创建目录。
+
+新增支持 TraeCode / TraeWork CN（包含旧 SOLO 配置）、TraeCode CLI、CodeBuddy / CodeBuddy CN、WorkBuddy、Qoder / Qoder CLI、Qoder CN、QoderWork、Kimi Code / VS Code 插件和 Reasonix。Kimi 的 .kimi-code 是配置目录，其技能位于 .kimi/skills，也可读取 Claude、Codex 和共享技能目录。项目目录去重，避免共用路径被重复读取；本机列表同样每页 24 项。
+
+目录依据 [TraeWork](https://docs.trae.cn/work_skills)、[TraeCode CLI](https://docs.trae.cn/cli_skills)、[CodeBuddy](https://www.codebuddy.ai/docs/cli/skills)、[Qoder CLI](https://docs.qoder.com/cli/Skills)、[Kimi Code](https://github.com/MoonshotAI/kimi-cli/blob/main/docs/en/customization/skills.md) 的文档，以及本机已有目录结构核对。仅对本插件确认导入的 DSH 副本提供启停、更新和回退。
 
 ## 更新与回退
 
@@ -52,13 +60,13 @@ npm run verify
 node scripts/smoke-github.mjs
 node scripts/smoke-discovery.mjs
 npm pack --pack-destination .tmp --ignore-scripts
-node scripts/smoke-host.mjs
+node scripts/smoke-host.mjs --ui
 npm pack --dry-run --ignore-scripts
 ```
 
-当前 28 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。新增目录缓存、分页、社区技能定位、本机 Agent 扫描、源文件保护和复制测试。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
+当前 30 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。新增目录缓存、分页、社区技能定位、本机 Agent 扫描、源文件保护和复制测试。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
 
-官方桌面版携带的 DSH 0.2.0-rc.2 已在独立 web profile 验证插件安装、激活、HTTP 预览/安装和技能发现。宿主发现状态使用标准模式的官方 preset 目录查询，不把全局注册表的空结果误判为安装失败。`smoke-host.mjs` 默认使用本机官方桌面安装路径，其他机器需调整其路径；不会启动真实任务或使用日常 profile。
+官方桌面版携带的 DSH 0.2.0-rc.2 已在独立 web profile 验证插件安装、激活、HTTP 预览/安装和技能发现，并在完整官方设置页检查技能列表的宽度和统一行高。宿主发现状态使用标准模式的官方 preset 目录查询，不把全局注册表的空结果误判为安装失败。`smoke-host.mjs` 默认使用本机官方桌面安装路径，其他机器需调整其路径；不会启动真实任务或使用日常 profile。
 
 开发和验证基线为 Windows、DSH 0.2.0-rc.2。实现采用跨平台 Node / Git，Linux/macOS 尚未实机联调。源码、安装版本、宿主发现和实际技能执行分别核实，不把文件写入等同于模型已使用技能。
 
