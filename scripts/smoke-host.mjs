@@ -5,7 +5,7 @@ const app='D:/Code/DeepSeek Harness/DeepSeek Harness.exe',cli='D:/Code/DeepSeek 
 const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/(TOKEN|SECRET|PASSWORD|CREDENTIAL|API.?KEY)/i.test(key)&&!/^DSH_/i.test(key)));
 Object.assign(env,{DSH_HOME:root,DSH_AGENTS_HOME:path.join(root,'agents'),ELECTRON_RUN_AS_NODE:'1'});let child;
 try{
- const archive=path.resolve('.tmp/very12345-dsh-skill-manager-0.1.0.tgz');
+ const version=JSON.parse(await fs.readFile('package.json','utf8')).version,archive=path.resolve('.tmp/very12345-dsh-skill-manager-'+version+'.tgz');
  const installed=await execute(app,['--expose-internals',cli,'plugin','--profile','web','add','file:'+archive.replaceAll('\\','/'),'--ignore-scripts'],{env,windowsHide:true,timeout:90000,maxBuffer:4*1024*1024});await fs.writeFile('.tmp/isolated-host-install.log',installed.stdout+installed.stderr);
  child=spawn(app,['--expose-internals',cli,'web','--port','0','--no-open'],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});let output='';const capture=chunk=>{output=(output+String(chunk)).slice(-200000);};child.stdout.on('data',capture);child.stderr.on('data',capture);
  const deadline=Date.now()+30000;let base,catalog;
@@ -18,6 +18,7 @@ try{
  assert.equal(catalog.skillRoot,path.join(root,'skills'));assert.equal(catalog.entries.length,0);
  const source=path.join(root,'source');await fs.mkdir(source);await fs.writeFile(path.join(source,'SKILL.md'),'---\nname: actual-host-fixture\ndescription: Isolated official host skill\n---\nFixture instructions.');
  const rpc=async value=>{const response=await fetch(base+'/plugins/very12345-skill-manager',{method:'POST',headers:{'Content-Type':'application/json','x-dsh-skill-manager':'1'},body:JSON.stringify(value)});const data=await response.json();if(!data.ok)throw new Error(data.error);return data.value;};
+ const store=await rpc({action:'store',provider:'community',query:'a'});assert.match(store.hint,/两个字符/);assert.equal(store.providers.length,4);
  const plan=await rpc({action:'preview',source:{kind:'local',path:source}});await rpc({action:'commit',token:plan.token,decisions:[{key:plan.items[0].key,action:'install'}]});
  let discovered=false;const after=Date.now()+5000;while(Date.now()<after){const result=await (await fetch(base+'/plugins/very12345-skill-manager')).json();if(result.value.entries[0]?.hostVisible){discovered=true;break;}await new Promise(resolve=>setTimeout(resolve,100));}
  assert.equal(discovered,true,'Actual host discovers the installed skill');

@@ -27,6 +27,9 @@ export function createHandler(manager,ready=Promise.resolve(),hosts=()=>[]){
    let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>36*1024*1024)throw new Error('请求体积过大');chunks.push(chunk);}const data=JSON.parse(Buffer.concat(chunks).toString('utf8'));let value;
    const controller=new AbortController();req.once('aborted',()=>controller.abort());res.once('close',()=>{if(!res.writableEnded)controller.abort();});
    switch(data.action){
+    case 'store':value=await manager.discovery.store(data,controller.signal);break;
+    case 'libraries':value=await manager.discovery.libraries(data,controller.signal);break;
+    case 'preview-discovered':{const source=data.selection?.kind==='agent'?await manager.discovery.agentSource(data.selection,data.project,controller.signal):await manager.discovery.remoteSource(data.selection,controller.signal);value=await manager.prepare(source,controller.signal);break;}
     case 'preview':value=await manager.prepare(data.source,controller.signal);break;
     case 'preview-update':value=await manager.prepareUpdate(data.id,data.scope==='source',controller.signal);break;
     case 'commit':value=await manager.commit(data.token,data.decisions);break;

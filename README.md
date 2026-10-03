@@ -1,6 +1,6 @@
 # DSH 技能管理
 
-独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.1.0**。重点是从多个来源安装完整技能目录、检查更新，以及在更新时保留本地修改。
+独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.2.0**。提供技能商店、本机 Agent 技能库导入、多来源安装，以及保留本地修改的更新与回退。
 
 在 **设置 → 技能管理** 使用。界面与同一插件集合保持紧凑字号、主题和独立 SVG 图标。
 
@@ -22,6 +22,15 @@ Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。�
 
 技能写入 `$DSH_HOME/skills`（默认 `~/.dsh/skills`）。保留目录内脚本、模板及二进制资源；导入期间不执行技能脚本或 hooks。技能实际发现、模型调用策略、工具执行和审批仍由 DSH 原生服务管理。
 
+## 技能商店与其他 Agent 技能库
+
+- **技能商店**直接浏览 [OpenAI / Codex](https://github.com/openai/skills/tree/main/skills/.curated)、[Anthropic / Claude](https://github.com/anthropics/skills)、[GitHub Copilot](https://github.com/github/awesome-copilot/tree/main/skills) 和 [Vercel](https://github.com/vercel-labs/agent-skills) 的公开技能目录，按名称、目录和来源筛选，每页 24 项。显示真实元数据、来源链接及完整安装预览。
+- **skills.sh 社区**使用其开源 CLI 同样的公开搜索接口，输入至少两个字符，按接口返回显示最多 50 项，可搜索更广泛的社区技能。非 GitHub 来源会提示并跳过。安装会核实单个技能目录；无法唯一定位时提示使用准确子目录链接，不自动安装整个仓库。
+- 目录与描述在插件自己的 `catalog-cache` 下缓存 6 小时；**重新读取**检查最新目录，网络失败时明确显示缓存及来源错误；GitHub 接口限流时通过 Git 读取目录索引，无需额外令牌。浏览只读取目录和当前页的 SKILL.md；只有安装预览才拉取完整资源。
+- **本机技能库**读取 Codex、Claude Code、Cursor、Copilot、Gemini CLI、OpenCode、Windsurf、Qwen Code、共享 `.agents/skills`、Cline 旧目录、Continue、Trae 的用户技能路径，支持 `CODEX_HOME`、`CLAUDE_CONFIG_DIR`、`XDG_CONFIG_HOME`。指定项目完整路径后也读取相应项目技能目录。不存在的目录在下拉框中标明，不创建目录。
+- 本机导入复制完整技能目录，源 Agent 的文件和启用状态不改变；导入 DSH 后按 DSH 的调用和审批规则使用。来源中的链接会跳过或拒绝，读取问题明确显示；项目依赖和 Agent 专属工具仍需确认。Agent 插件缓存和其私有运行时不纳入自动扫描。
+- 列表使用固定右侧列；描述最多显示三行，路径可折行，标签保持单行。窄屏操作列移到下一行，避免文字挤压或横向溢出。
+
 ## 更新与回退
 
 - **检查更新**预览单个技能；同一来源安装了多个技能时，**同源更新**只读取一次来源，逐项选择需要更新的技能。
@@ -41,12 +50,13 @@ Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。�
 npm ci --ignore-scripts
 npm run verify
 node scripts/smoke-github.mjs
+node scripts/smoke-discovery.mjs
 npm pack --pack-destination .tmp --ignore-scripts
 node scripts/smoke-host.mjs
 npm pack --dry-run --ignore-scripts
 ```
 
-当前 23 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
+当前 28 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。新增目录缓存、分页、社区技能定位、本机 Agent 扫描、源文件保护和复制测试。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
 
 官方桌面版携带的 DSH 0.2.0-rc.2 已在独立 web profile 验证插件安装、激活、HTTP 预览/安装和技能发现。宿主发现状态使用标准模式的官方 preset 目录查询，不把全局注册表的空结果误判为安装失败。`smoke-host.mjs` 默认使用本机官方桌面安装路径，其他机器需调整其路径；不会启动真实任务或使用日常 profile。
 

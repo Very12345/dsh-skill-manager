@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';import path from 'node:path';import {homedir} from 'node:os';import {randomUUID} from 'node:crypto';
 import {canonical,discover,fingerprint,hash,inside,manifest,plainRoot,readTree,renameSkill,safeRelative,skillInfo,validName,writeTree,mergeUpdate} from './files.js';
 import {loadSource} from './sources.js';import {exportZip} from './archive.js';
+import {SkillDiscovery} from './discovery.js';
 const missing=error=>{if(error.code==='ENOENT')return null;throw error;};
 const leaf=value=>{const name=safeRelative(value);if(name.includes('/'))throw new Error('技能目标路径无效');return name;};
 export class SkillManager {
- constructor({home=process.env.DSH_HOME||path.join(homedir(),'.dsh'),registry,sourceLoader=loadSource}={}){
+ constructor({home=process.env.DSH_HOME||path.join(homedir(),'.dsh'),registry,sourceLoader=loadSource,discovery}={}){
   this.home=path.resolve(home);this.root=path.join(this.home,'skills');this.data=path.join(this.home,'very12345-skill-manager');this.registry=registry;this.sourceLoader=sourceLoader;this.plans=new Map();this.closed=false;this.cancel=new AbortController();
+  this.discovery=discovery||new SkillDiscovery({data:this.data});
  }
  async init(){await plainRoot(this.root);await plainRoot(this.data);for(const name of ['staging','history'])await plainRoot(path.join(this.data,name));const deadline=Date.now()+2500;for(;;){try{await this.lock(async()=>{});break;}catch(error){if(!error.message.includes('另一个技能管理操作')||Date.now()>deadline)throw error;await new Promise(resolve=>setTimeout(resolve,30));}}}
  async load(){const data=await fs.readFile(path.join(this.data,'state.json'),'utf8').catch(missing);this.state=data?JSON.parse(data):{version:1,entries:[],operations:[]};if(this.state.version!==1||!Array.isArray(this.state.entries)||!Array.isArray(this.state.operations))throw new Error('技能管理状态文件损坏');return this.state;}
@@ -143,5 +145,5 @@ export class SkillManager {
  async detail(id){await this.load();const record=this.state.entries.find(item=>item.id===id);if(!record)throw new Error('技能不存在');const files=await this.disk(record.directory);if(!files)throw new Error('技能目录不存在');return {record,files:[...files].map(([name,bytes])=>({name,size:bytes.length})),text:(files.get('SKILL.md')||files.get('SKILL.md.disabled'))?.toString('utf8')||''};}
  async export(id){await this.load();const record=this.state.entries.find(item=>item.id===id);if(!record)throw new Error('技能不存在');return {name:record.name+'.zip',bytes:exportZip(canonical(await this.disk(record.directory)))};}
  async comparison(token,key,file){const item=this.plan(token).items.find(item=>item.key===key);if(!item)throw new Error('预览不存在');file=safeRelative(file);const decode=bytes=>bytes&&bytes.length<=1024*1024&&!bytes.includes(0)?bytes.toString('utf8'):null;return {local:decode(item.local?.get(file)),source:decode(item.files.get(file))};}
- async dispose(){this.closed=true;this.cancel.abort();for(const token of [...this.plans.keys()])await this.discard(token);}
+ async dispose(){this.closed=true;this.cancel.abort();this.discovery.dispose();for(const token of [...this.plans.keys()])await this.discard(token);}
 }
