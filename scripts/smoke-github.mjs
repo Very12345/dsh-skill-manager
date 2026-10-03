@@ -1,0 +1,6 @@
+/** Public source download into an isolated library; no user skills are changed. */
+import fs from 'node:fs/promises';import path from 'node:path';import {tmpdir} from 'node:os';import assert from 'node:assert/strict';import {SkillManager} from '../lib/index.js';
+const root=await fs.mkdtemp(path.join(tmpdir(),'dsh-skill-github-')),manager=new SkillManager({home:root});
+try{
+ await manager.init();const plan=await manager.prepare({kind:'github',url:'Very12345/dsh-codex-pet',ref:'main',subdir:'skills/hatch-pet'});assert.equal(plan.items.length,1);assert.equal(plan.items[0].name,'hatch-pet');assert.equal(plan.items[0].diagnostics.length,0);await manager.commit(plan.token,[{key:plan.items[0].key,action:'install'}]);const item=(await manager.catalog()).entries[0];assert.equal(item.source.repo,'Very12345/dsh-codex-pet');assert.match(item.source.commit,/^[a-f0-9]{40}$/);const update=await manager.prepareUpdate(item.id);assert.equal(update.items[0].changes.length,0);await manager.discard(update.token);console.log('Real GitHub main/subdirectory discovery, full installation, commit tracking and unchanged-update preview PASS');
+}finally{await manager.dispose();await fs.rm(root,{recursive:true,force:true});}

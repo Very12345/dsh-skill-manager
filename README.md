@@ -1,0 +1,59 @@
+# DSH 技能管理
+
+独立的 DSH 0.2 插件，包名 `@very12345/dsh-skill-manager`，当前版本 **0.1.0**。重点是从多个来源安装完整技能目录、检查更新，以及在更新时保留本地修改。
+
+在 **设置 → 技能管理** 使用。界面与同一插件集合保持紧凑字号、主题和独立 SVG 图标。
+
+## 安装和使用
+
+通过官方 DSH 插件安装入口添加：
+
+```text
+https://github.com/Very12345/dsh-skill-manager
+```
+
+Git URL 安装直接使用提交的 `lib/`，无需安装阶段构建脚本。更新插件后重启宿主。需要 Node.js ≥22.19；GitHub 来源需要系统 Git 和已配置的非交互凭据，SSH 地址需要已确认的主机密钥。
+
+1. 点击 **安装技能**，选择 GitHub、本地文件夹或 ZIP / Markdown。
+2. GitHub 支持 `owner/repo`、HTTPS / SSH 仓库链接、`tree` 子目录链接，以及指定分支、标签、提交。链接中带 `/` 的分支按远端真实引用解析。
+3. 本地目录可填 DSH 所在电脑的完整路径；官方桌面版可使用系统目录选择器。浏览器也可上传完整文件夹，ZIP / Markdown 通过文件选择上传，或以本地完整路径读取。
+4. 预览技能名称、描述、完整文件数量、格式问题与重名项，按需跳过、改名或替换。确认前不会修改技能库。
+5. 安装完成后，**管理的技能**显示来源、Git 提交和本地修改状态；**已有技能**仅查看其他文件及宿主注册项，不自动接管。
+
+技能写入 `$DSH_HOME/skills`（默认 `~/.dsh/skills`）。保留目录内脚本、模板及二进制资源；导入期间不执行技能脚本或 hooks。技能实际发现、模型调用策略、工具执行和审批仍由 DSH 原生服务管理。
+
+## 更新与回退
+
+- **检查更新**预览单个技能；同一来源安装了多个技能时，**同源更新**只读取一次来源，逐项选择需要更新的技能。
+- 按每个文件比较安装基线、本地版本、来源新版。本地单独修改或新增的文件保留；双方都修改的文件必须选择保留本地或使用来源。
+- 来源删除文件时显示移除项；被本地修改的文件不会被静默丢弃。来源移除了整个技能时，当前安装保留并提示，不自动卸载。
+- 预览后又有新修改会拒绝应用，要求重新预览。每次安装、替换、更新、启停、移除都会记录历史并保存原文件，**历史与回退**可恢复；若后续内容已变化，回退先拒绝覆盖。
+- 停用采用管理目录内 `SKILL.md` / `SKILL.md.disabled` 的物理切换，不改写调用策略。更新保留实际停用状态。导出 ZIP 使用规范 `SKILL.md`，包含完整资源。
+- 上传的文件夹或压缩包没有持续可读取的来源路径，更新时需重新导入新版并处理重名项；本地路径来源和 GitHub 来源可直接检查更新。
+
+管理状态、暂存目录及历史位于 `$DSH_HOME/very12345-skill-manager`，不进入 Git。使用独立文件锁和事务记录；中断恢复时保留新出现的本地修改。不会改名或写入 Codex / Claude 的源技能文件，也不改动官方 DSH 安装。
+
+## 范围与验证
+
+目前管理 DSH 用户技能目录；项目 / Agent 分配不在此版本中。系统和其他提供方技能仅查看。ZIP 支持普通 UTF-8 文件名的 stored/deflate 格式；不支持加密、分卷、ZIP64 和符号链接。上传上限 24 MiB，展开总量 64 MiB、单文件 24 MiB、最多 3000 个文件。超限会在写入前报告。
+
+```powershell
+npm ci --ignore-scripts
+npm run verify
+node scripts/smoke-github.mjs
+npm pack --pack-destination .tmp --ignore-scripts
+node scripts/smoke-host.mjs
+npm pack --dry-run --ignore-scripts
+```
+
+当前 23 项测试覆盖本地 / ZIP / 上传目录、重名选择、文件级合并、停用更新、平铺 Markdown 回退、事务中断、路径 / 链接拒绝、真实 Git 分支与子目录，以及 DSH SDK 的技能发现和热刷新。浏览器烟测使用原生 DSH Modal 与独立临时技能库，检查安装、更新对照、回退、明暗主题、窄屏、Esc 与焦点；GitHub 实测也只写隔离目录。
+
+官方桌面版携带的 DSH 0.2.0-rc.2 已在独立 web profile 验证插件安装、激活、HTTP 预览/安装和技能发现。宿主发现状态使用标准模式的官方 preset 目录查询，不把全局注册表的空结果误判为安装失败。`smoke-host.mjs` 默认使用本机官方桌面安装路径，其他机器需调整其路径；不会启动真实任务或使用日常 profile。
+
+开发和验证基线为 Windows、DSH 0.2.0-rc.2。实现采用跨平台 Node / Git，Linux/macOS 尚未实机联调。源码、安装版本、宿主发现和实际技能执行分别核实，不把文件写入等同于模型已使用技能。
+
+## 参考与许可证
+
+调研了 [sulfide2085/dsh-skill-manager](https://github.com/sulfide2085/dsh-skill-manager)、[AKS1st/dsh-skill-manager](https://github.com/AKS1st/dsh-skill-manager)、[MichengAI/dsh-skills-manager](https://github.com/MichengAI/dsh-skills-manager) 的来源导入及界面流程，并依据 [DSH 官方 filesystem provider](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/skill/skill-filesystem) 对齐目录和调用策略。管理逻辑独立实现。
+
+原创代码 MIT；打包的 YAML / ZIP 组件许可见 [NOTICE](NOTICE)。通过 GitHub 提交推送分发，不创建 Release 或启用 Actions。

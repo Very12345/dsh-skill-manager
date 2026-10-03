@@ -1,0 +1,3 @@
+- insert:
+    - id: very12345-skill-manager
+      name: '@very12345/dsh-skill-manager'
